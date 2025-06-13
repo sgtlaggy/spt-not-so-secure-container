@@ -1,0 +1,37 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net9.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <Version>3.0.0</Version>
+    <Company>sgtlaggy</Company>
+    <Copyright>Copyright © sgtlaggy 2025</Copyright>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <DistDir>dist</DistDir>
+    <DirToZip>$(DistDir)\zip</DirToZip>
+    <ModDir>$(DirToZip)\user\mods\$(MSBuildProjectName)</ModDir>
+  </PropertyGroup>
+
+  <Target Name="BuildDist" AfterTargets="AfterBuild">
+    <Copy
+        SourceFiles="$(TargetPath);config.json"
+        DestinationFolder="$(ModDir)"/>
+  </Target>
+  <Target Name="Zip" AfterTargets="BuildDist" Condition="'$(Configuration)' == 'Release'">
+    <ZipDirectory
+        SourceDirectory="$(DirToZip)"
+        DestinationFile="$(DistDir)\$(MSBuildProjectName)-$(Version).zip"
+        Overwrite="true"/>
+  </Target>
+
+  <ItemGroup>
+    <PackageReference Include="SPTarkov.Server.Core" Version="4.0.0-prerelease14" />
+    <PackageReference Include="SPTarkov.Reflection" Version="4.0.0-prerelease14" />
+  </ItemGroup>
+
+</Project>
