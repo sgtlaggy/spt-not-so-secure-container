@@ -2,7 +2,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using SPTarkov.Server.Core.Helpers;
-using SPTarkov.Server.Core.Models.Enums;
 using SPTarkov.Server.Core.Models.Utils;
 using SPTarkov.Server.Core.Services;
 using SPTarkov.Server.Core.Utils;
@@ -50,7 +49,6 @@ public class NotSoSecureContainer : IOnLoad
         JsonUtil json,
         ISptLogger<DeleteSecurePatch> patchLogger,
         InventoryHelper inventoryHelper,
-        SecureContainerHelper secureContainerHelper,
         ItemHelper itemHelper,
         RandomUtil random
     )
@@ -86,7 +84,7 @@ public class NotSoSecureContainer : IOnLoad
             _logger.Info($"Patching to delete items from {deleteFromString} on death.");
         }
 
-        DeleteSecurePatch.Inject(_config, patchLogger, db, inventoryHelper, secureContainerHelper, itemHelper, random);
+        DeleteSecurePatch.Inject(_config, patchLogger, db, inventoryHelper, itemHelper, random);
         new DeleteSecurePatch().Enable();
     }
 
@@ -104,7 +102,7 @@ public class NotSoSecureContainer : IOnLoad
         {
             foreach (var grid in container.Properties.Grids)
             {
-                grid.Props.Filters.Clear();
+                grid.Properties.Filters = default;
             }
         }
 
@@ -114,16 +112,15 @@ public class NotSoSecureContainer : IOnLoad
 
 public record ModMetadata : AbstractModMetadata
 {
-    public override string Name { get; set; } = "Not So Secure Container";
-    public override string Author { get; set; } = "sgtlaggy";
-    public override string Version { get; set; } = Assembly.GetExecutingAssembly().GetName().Version.ToString();
-    public override string Url { get; set; } = "https://github.com/sgtlaggy/spt-not-so-secure-container";
-    public override string Licence { get; set; } = "MIT";
-    public override string SptVersion { get; set; } = "~4.0.0";
-    public override List<string> Contributors { get; set; }
-    public override List<string> LoadBefore { get; set; }
-    public override List<string> LoadAfter { get; set; }
-    public override List<string> Incompatibilities { get; set; }
-    public override Dictionary<string, string> ModDependencies { get; set; }
-    public override bool? IsBundleMod { get; set; }
+    public override string ModGuid { get; init; } = "com.sgtlaggy.notsossecurecontainer";
+    public override string Name { get; init; } = "Not So Secure Container";
+    public override string Author { get; init; } = "sgtlaggy";
+    public override SemanticVersioning.Version Version { get; init; } = new(Assembly.GetExecutingAssembly().GetName().Version.ToString());
+    public override string Url { get; init; } = "https://github.com/sgtlaggy/spt-not-so-secure-container";
+    public override string License { get; init; } = "MIT";
+    public override SemanticVersioning.Version SptVersion { get; init; } = new("~4.0.0");
+    public override List<string> Contributors { get; init; }
+    public override List<string> Incompatibilities { get; init; }
+    public override Dictionary<string, SemanticVersioning.Version> ModDependencies { get; init; }
+    public override bool? IsBundleMod { get; init; }
 }

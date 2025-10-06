@@ -1,7 +1,9 @@
 using System.Reflection;
 using SPTarkov.Server.Core.Helpers;
-using SPTarkov.Server.Core.Models.Eft.Common;
+using SPTarkov.Server.Core.Models.Common;
 using SPTarkov.Server.Core.Models.Enums;
+using SPTarkov.Server.Core.Models.Eft.Common;
+using SPTarkov.Server.Core.Models.Eft.Common.Tables;
 using SPTarkov.Server.Core.Models.Utils;
 using SPTarkov.Server.Core.Services;
 using SPTarkov.Server.Core.Utils;
@@ -16,7 +18,6 @@ public class DeleteSecurePatch : AbstractPatch
     protected static ISptLogger<DeleteSecurePatch> _logger;
     protected static DatabaseService _db;
     protected static InventoryHelper _inventoryHelper;
-    protected static SecureContainerHelper _secureContainerHelper;
     protected static ItemHelper _itemHelper;
     protected static RandomUtil _random;
 
@@ -39,17 +40,23 @@ public class DeleteSecurePatch : AbstractPatch
 
         var dbItems = _db.GetItems();
         var pmcItems = pmcData.Inventory.Items;
-        var pmcItemsMap = _itemHelper.GenerateItemsMap(pmcItems);
+        var pmcItemsMap = GenerateItemsMap(pmcItems);
 
-        List<string> itemsAtRisk = [];
+        List<MongoId> itemsAtRisk = [];
         if (_config.DeleteSecureContainerContents)
         {
-            itemsAtRisk.AddRange(_secureContainerHelper.GetSecureContainerItems(pmcItems));
+            var secureContainer = pmcItems.Find((i) => (
+                (i.ParentId == pmcData.Inventory.Equipment)
+                && (i.SlotId == EquipmentSlots.SecuredContainer.ToString())));
+            if (secureContainer is not null)
+            {
+                itemsAtRisk.AddRange(FindAndReturnChildrenByItems(pmcItems, secureContainer.Id));
+            }
         }
         if (_config.DeleteSpecialSlotContents)
         {
             var pocketsId = pmcItems.Find(i => (
-                (i.SlotId == "Pockets")
+                (i.SlotId == EquipmentSlots.Pockets.ToString())
                 && (i.ParentId == pmcData.Inventory.Equipment) // filter out mannequins
             )).Id;
             var specialSlotItems = pmcItems.FindAll(i => (
@@ -59,7 +66,7 @@ public class DeleteSecurePatch : AbstractPatch
 
             foreach (var item in specialSlotItems)
             {
-                itemsAtRisk.AddRange(_itemHelper.FindAndReturnChildrenByItems(pmcItems, item.Id));
+                itemsAtRisk.AddRange(FindAndReturnChildrenByItems(pmcItems, item.Id));
             }
         }
 
@@ -76,7 +83,7 @@ public class DeleteSecurePatch : AbstractPatch
                 {
                     exempt.Add(parent);
                     parent = itemsAtRisk.Find(i => i == pmcItemsMap[parent].ParentId);
-                } while (parent is not null);
+                } while (!parent.IsEmpty);
             }
             // also exempt ammo in ammo boxes or mags and soft armor inserts
             else if (!((item.SlotId == "cartridges")
@@ -102,7 +109,7 @@ public class DeleteSecurePatch : AbstractPatch
         }
     }
 
-    private static bool IncludesItemOrParents(List<string> ids, string tpl)
+    public static bool IncludesItemOrParents(List<string> ids, string tpl)
     {
         var items = _db.GetItems();
         var item = items[tpl];
@@ -124,12 +131,44 @@ public class DeleteSecurePatch : AbstractPatch
         return false;
     }
 
+    public static Dictionary<MongoId, Item> GenerateItemsMap(IEnumerable<Item> inventory)
+    {
+        var map = new Dictionary<MongoId, Item>();
+        foreach (var item in inventory)
+        {
+            map.Add(item.Id, item);
+        }
+        return map;
+    }
+
+    public static IEnumerable<MongoId> FindAndReturnChildrenByItems(IEnumerable<Item> inventory, MongoId itemId)
+    {
+        var items = new HashSet<MongoId>();
+
+        bool updated;
+        do
+        {
+            updated = false;
+            foreach (var item in inventory)
+            {
+                if (((item.ParentId == itemId)
+                     || items.Contains(item.ParentId))
+                    && !(items.Contains(item.Id)))
+                {
+                    items.Add(item.Id);
+                    updated = true;
+                }
+            }
+        } while (updated);
+
+        return items;
+    }
+
     public static void Inject(
         Config config,
         ISptLogger<DeleteSecurePatch> logger,
         DatabaseService db,
         InventoryHelper inventoryHelper,
-        SecureContainerHelper secureContainerHelper,
         ItemHelper itemHelper,
         RandomUtil random
     )
@@ -138,7 +177,6 @@ public class DeleteSecurePatch : AbstractPatch
         _logger = logger;
         _db = db;
         _inventoryHelper = inventoryHelper;
-        _secureContainerHelper = secureContainerHelper;
         _itemHelper = itemHelper;
         _random = random;
     }
