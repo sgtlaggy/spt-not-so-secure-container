@@ -14,7 +14,7 @@
   <PropertyGroup>
     <DistDir>dist</DistDir>
     <DirToZip>$(DistDir)\zip</DirToZip>
-    <ModDir>$(DirToZip)\user\mods\$(MSBuildProjectName)</ModDir>
+    <ModDir>$(DirToZip)\SPT\user\mods\$(MSBuildProjectName)</ModDir>
   </PropertyGroup>
 
   <Target Name="BuildDist" AfterTargets="AfterBuild">
@@ -30,9 +30,9 @@
   </Target>
 
   <ItemGroup>
-    <PackageReference Include="SPTarkov.Server.Core" Version="4.0.0-pre.20251002.2103" />
-    <PackageReference Include="SPTarkov.DI" Version="4.0.0-pre.20251002.2103" />
-    <PackageReference Include="SPTarkov.Reflection" Version="4.0.0-pre.20251002.2103" />
+    <PackageReference Include="SPTarkov.Server.Core" Version="4.0.0-pre.20251007.1604" />
+    <PackageReference Include="SPTarkov.DI" Version="4.0.0-pre.20251007.1604" />
+    <PackageReference Include="SPTarkov.Reflection" Version="4.0.0-pre.20251007.1604" />
   </ItemGroup>
 
 </Project>
