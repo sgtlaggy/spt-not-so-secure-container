@@ -30,24 +30,24 @@ public class Config
     public int DeletionChanceIndividual { get; set; }
 
     [JsonPropertyName("exemptItems")]
-    public List<string> ExemptItems { get; set; }
+    public List<string> ExemptItems { get; set; } = [];
 }
 
 [Injectable(TypePriority = OnLoadOrder.PostDBModLoader + 1)]
-public class NotSoSecureContainer : IOnLoad
+public class Mod : IOnLoad
 {
-    protected ISptLogger<NotSoSecureContainer> _logger;
+    protected ISptLogger<Mod> _logger;
     protected DatabaseService _db;
     protected JsonUtil _json;
 
-    protected Config _config;
-    protected string _modDir = System.IO.Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location);
+    protected Config? _config;
+    protected string _modDir = System.IO.Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location)!;
 
-    public NotSoSecureContainer(
-        ISptLogger<NotSoSecureContainer> logger,
+    public Mod(
+        ISptLogger<Mod> logger,
         DatabaseService db,
         JsonUtil json,
-        ISptLogger<DeleteSecurePatch> patchLogger,
+        ISptLogger<Patch> patchLogger,
         InventoryHelper inventoryHelper,
         ItemHelper itemHelper,
         RandomUtil random
@@ -67,8 +67,14 @@ public class NotSoSecureContainer : IOnLoad
             return;
         }
 
+        if (_config is null)
+        {
+            _logger.Error("Invalid config.");
+            return;
+        }
+
         List<string> deleteFrom = [];
-        if (_config.DeleteSecureContainerContents)
+        if (_config!.DeleteSecureContainerContents)
         {
             deleteFrom.Add("secure container");
         }
@@ -81,11 +87,11 @@ public class NotSoSecureContainer : IOnLoad
                                      || (_config.DeletionChanceIndividual > 0)))
         {
             var deleteFromString = String.Join(" and ", deleteFrom);
-            _logger.Info($"Patching to delete items from {deleteFromString} on death.");
+            // _logger.Info($"Patching to delete items from {deleteFromString} on death.");
         }
 
-        DeleteSecurePatch.Inject(_config, patchLogger, db, inventoryHelper, itemHelper, random);
-        new DeleteSecurePatch().Enable();
+        Patch.Inject(_config, patchLogger, db, inventoryHelper, itemHelper, random);
+        new Patch().Enable();
     }
 
     public Task OnLoad()
@@ -95,13 +101,23 @@ public class NotSoSecureContainer : IOnLoad
             return Task.CompletedTask;
         }
 
-        _logger.Info("Allowing all items in secure containers.");
+        // _logger.Info("Allowing all items in secure containers.");
 
         var secureContainers = _db.GetItems().Values.Where(item => item.Parent == BaseClasses.MOB_CONTAINER);
         foreach (var container in secureContainers)
         {
+            if (container.Properties is null || container.Properties.Grids is null)
+            {
+                continue;
+            }
+
             foreach (var grid in container.Properties.Grids)
             {
+                if (grid.Properties is null)
+                {
+                    continue;
+                }
+
                 grid.Properties.Filters = default;
             }
         }
@@ -115,12 +131,12 @@ public record ModMetadata : AbstractModMetadata
     public override string ModGuid { get; init; } = "com.sgtlaggy.notsossecurecontainer";
     public override string Name { get; init; } = "Not So Secure Container";
     public override string Author { get; init; } = "sgtlaggy";
-    public override SemanticVersioning.Version Version { get; init; } = new(Assembly.GetExecutingAssembly().GetName().Version.ToString());
-    public override string Url { get; init; } = "https://github.com/sgtlaggy/spt-not-so-secure-container";
+    public override SemanticVersioning.Version Version { get; init; } = new(Assembly.GetExecutingAssembly().GetName().Version!.ToString(3));
+    public override string? Url { get; init; } = "https://github.com/sgtlaggy/spt-not-so-secure-container";
     public override string License { get; init; } = "MIT";
-    public override SemanticVersioning.Version SptVersion { get; init; } = new("~4.0.0");
-    public override List<string> Contributors { get; init; }
-    public override List<string> Incompatibilities { get; init; }
-    public override Dictionary<string, SemanticVersioning.Version> ModDependencies { get; init; }
+    public override SemanticVersioning.Range SptVersion { get; init; } = new("~4.0.0");
+    public override List<string>? Contributors { get; init; }
+    public override List<string>? Incompatibilities { get; init; }
+    public override Dictionary<string, SemanticVersioning.Range>? ModDependencies { get; init; }
     public override bool? IsBundleMod { get; init; }
 }
