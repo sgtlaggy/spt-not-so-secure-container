@@ -90,7 +90,7 @@ public class Mod : IOnLoad
             // _logger.Info($"Patching to delete items from {deleteFromString} on death.");
         }
 
-        Patch.Inject(_config, patchLogger, db, inventoryHelper, itemHelper, random);
+        Patch.Inject(_config, db, inventoryHelper, random);
         new Patch().Enable();
     }
 

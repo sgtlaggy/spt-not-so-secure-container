@@ -4,7 +4,6 @@ using SPTarkov.Server.Core.Models.Common;
 using SPTarkov.Server.Core.Models.Enums;
 using SPTarkov.Server.Core.Models.Eft.Common;
 using SPTarkov.Server.Core.Models.Eft.Common.Tables;
-using SPTarkov.Server.Core.Models.Utils;
 using SPTarkov.Server.Core.Services;
 using SPTarkov.Server.Core.Utils;
 using SPTarkov.Reflection.Patching;
@@ -15,10 +14,8 @@ namespace NotSoSecureContainer;
 public class Patch : AbstractPatch
 {
     protected static Config? _config;
-    protected static ISptLogger<Patch>? _logger;
     protected static DatabaseService? _db;
     protected static InventoryHelper? _inventoryHelper;
-    protected static ItemHelper? _itemHelper;
     protected static RandomUtil? _random;
 
     protected override MethodBase GetTargetMethod()
@@ -167,18 +164,14 @@ public class Patch : AbstractPatch
 
     public static void Inject(
         Config config,
-        ISptLogger<Patch> logger,
         DatabaseService db,
         InventoryHelper inventoryHelper,
-        ItemHelper itemHelper,
         RandomUtil random
     )
     {
         _config = config;
-        _logger = logger;
         _db = db;
         _inventoryHelper = inventoryHelper;
-        _itemHelper = itemHelper;
         _random = random;
     }
 }
