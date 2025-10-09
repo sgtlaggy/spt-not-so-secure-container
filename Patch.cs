@@ -44,7 +44,8 @@ public class Patch : AbstractPatch
         {
             var secureContainer = pmcItems.Find((i) => (
                 String.Equals(i.ParentId, pmcData.Inventory.Equipment)
-                && (i.SlotId == EquipmentSlots.SecuredContainer.ToString())));
+                && String.Equals(i.SlotId, EquipmentSlots.SecuredContainer))
+            );
             if (secureContainer is not null)
             {
                 itemsAtRisk.AddRange(FindAndReturnChildrenByItems(pmcItems, secureContainer.Id));
@@ -53,7 +54,7 @@ public class Patch : AbstractPatch
         if (_config.DeleteSpecialSlotContents)
         {
             var pocketsId = pmcItems.Find(i => (
-                (i.SlotId == EquipmentSlots.Pockets.ToString())
+                String.Equals(i.SlotId, EquipmentSlots.Pockets)
                 && String.Equals(i.ParentId, pmcData.Inventory.Equipment) // filter out mannequins
             ))!.Id;
             var specialSlotItems = pmcItems.FindAll(i => (
@@ -84,8 +85,8 @@ public class Patch : AbstractPatch
                 } while (!parent.IsEmpty);
             }
             // also exempt ammo in ammo boxes or mags and soft armor inserts
-            else if (!((item.SlotId == "cartridges")
-                       || (dbItems[item.Template].Parent == BaseClasses.BUILT_IN_INSERTS)))
+            else if ((item.SlotId != "cartridges")
+                     && (dbItems[item.Template].Parent != BaseClasses.BUILT_IN_INSERTS))
             {
                 toDelete.Add(item.Id);
             }
@@ -149,9 +150,18 @@ public class Patch : AbstractPatch
             updated = false;
             foreach (var item in inventory)
             {
-                if (((item.ParentId is not null)
-                     && (item.ParentId.Equals(itemId) || items.Contains(item.ParentId)))
-                    && !(items.Contains(item.Id)))
+                if (item.ParentId is null)
+                {
+                    continue;
+                }
+
+                if (items.Contains(item.Id))
+                {
+                    continue;
+                }
+
+                if (item.ParentId.Equals(itemId)
+                    || items.Contains(item.ParentId))
                 {
                     items.Add(item.Id);
                     updated = true;
