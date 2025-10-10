@@ -19,15 +19,20 @@
   </PropertyGroup>
 
   <Target Name="BuildDist" AfterTargets="AfterBuild">
+    <RemoveDir Directories="$(DistDir)"/>
     <Copy
         SourceFiles="$(TargetPath);config.json"
+        DestinationFolder="$(ModDir)"/>
+  </Target>
+  <Target Name="CopyPDB" AfterTargets="BuildDist" Condition="'$(Configuration)' == 'Debug'">
+    <Copy
+        SourceFiles="$(TargetDir)$(TargetName).pdb"
         DestinationFolder="$(ModDir)"/>
   </Target>
   <Target Name="Zip" AfterTargets="BuildDist" Condition="'$(Configuration)' == 'Release'">
     <ZipDirectory
         SourceDirectory="$(DirToZip)"
-        DestinationFile="$(DistDir)\$(MSBuildProjectName)-$(Version).zip"
-        Overwrite="true"/>
+        DestinationFile="$(DistDir)\$(MSBuildProjectName)-$(Version).zip"/>
   </Target>
 
   <ItemGroup>
