@@ -43,8 +43,8 @@ public class Patch : AbstractPatch
         if (_config!.DeleteSecureContainerContents)
         {
             var secureContainer = pmcItems.Find((i) => (
-                String.Equals(i.ParentId, pmcData.Inventory.Equipment)
-                && String.Equals(i.SlotId, EquipmentSlots.SecuredContainer))
+                String.Equals(i.SlotId, EquipmentSlots.SecuredContainer.ToString())
+                && String.Equals(i.ParentId, pmcData.Inventory.Equipment))
             );
             if (secureContainer is not null)
             {
@@ -54,9 +54,10 @@ public class Patch : AbstractPatch
         if (_config.DeleteSpecialSlotContents)
         {
             var pocketsId = pmcItems.Find(i => (
-                String.Equals(i.SlotId, EquipmentSlots.Pockets)
+                String.Equals(i.SlotId, EquipmentSlots.Pockets.ToString())
                 && String.Equals(i.ParentId, pmcData.Inventory.Equipment) // filter out mannequins
             ))!.Id;
+
             var specialSlotItems = pmcItems.FindAll(i => (
                 (i.SlotId?.StartsWith("SpecialSlot") ?? false)
                 && String.Equals(i.ParentId, pocketsId) // filter out mannequins
