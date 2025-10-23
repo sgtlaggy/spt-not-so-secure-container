@@ -6,17 +6,19 @@ using SPTarkov.Server.Core.Models.Eft.Common;
 using SPTarkov.Server.Core.Models.Eft.Common.Tables;
 using SPTarkov.Server.Core.Services;
 using SPTarkov.Server.Core.Utils;
+using SPTarkov.Server.Core.DI;
 using SPTarkov.Reflection.Patching;
+using Microsoft.Extensions.DependencyInjection;
 
 
 namespace NotSoSecureContainer;
 
 public class Patch : AbstractPatch
 {
-    protected static Config? _config;
-    protected static DatabaseService? _db;
-    protected static InventoryHelper? _inventoryHelper;
-    protected static RandomUtil? _random;
+    protected static ConfigService _config = ServiceLocator.ServiceProvider.GetService<ConfigService>()!;
+    protected static DatabaseService _db = ServiceLocator.ServiceProvider.GetService<DatabaseService>()!;
+    protected static InventoryHelper _inventoryHelper = ServiceLocator.ServiceProvider.GetService<InventoryHelper>()!;
+    protected static RandomUtil _random = ServiceLocator.ServiceProvider.GetService<RandomUtil>()!;
 
     protected override MethodBase GetTargetMethod()
     {
@@ -35,12 +37,13 @@ public class Patch : AbstractPatch
             return;
         }
 
-        var dbItems = _db!.GetItems();
+        var config = _config.GetConfig();
+        var dbItems = _db.GetItems();
         var pmcItems = pmcData.Inventory!.Items!;
         var pmcItemsMap = GenerateItemsMap(pmcItems);
 
         List<MongoId> itemsAtRisk = [];
-        if (_config!.DeleteSecureContainerContents)
+        if (config.DeleteSecureContainerContents)
         {
             var secureContainer = pmcItems.Find((i) => (
                 String.Equals(i.SlotId, EquipmentSlots.SecuredContainer.ToString())
@@ -51,7 +54,7 @@ public class Patch : AbstractPatch
                 itemsAtRisk.AddRange(FindAndReturnChildrenByItems(pmcItems, secureContainer.Id));
             }
         }
-        if (_config.DeleteSpecialSlotContents)
+        if (config.DeleteSpecialSlotContents)
         {
             var pocketsId = pmcItems.Find(i => (
                 String.Equals(i.SlotId, EquipmentSlots.Pockets.ToString())
@@ -76,7 +79,7 @@ public class Patch : AbstractPatch
         foreach (var itemId in itemsAtRisk)
         {
             var item = pmcItemsMap[itemId];
-            if (IncludesItemOrParents(_config.ExemptItems, item.Template))
+            if (IncludesItemOrParents(config.ExemptItems, item.Template))
             {
                 var parent = item.Id;
                 do
@@ -93,25 +96,25 @@ public class Patch : AbstractPatch
             }
         }
 
-        var shouldDeleteAll = _random!.GetChance100(_config.DeletionChanceAll);
+        var shouldDeleteAll = _random.GetChance100(config.DeletionChanceAll);
 
         toDelete.ExceptWith(exempt);
         foreach (var itemId in toDelete)
         {
-            var shouldDelete = _random.GetChance100(_config.DeletionChanceIndividual);
+            var shouldDelete = _random.GetChance100(config.DeletionChanceIndividual);
 
             if (!(shouldDeleteAll || shouldDelete))
             {
                 continue;
             }
 
-            _inventoryHelper!.RemoveItem(pmcData, itemId, sessionId);
+            _inventoryHelper.RemoveItem(pmcData, itemId, sessionId);
         }
     }
 
     public static bool IncludesItemOrParents(List<string> ids, string tpl)
     {
-        var items = _db!.GetItems();
+        var items = _db.GetItems();
         var item = items[tpl];
 
         if (ids.Contains(tpl))
@@ -171,18 +174,5 @@ public class Patch : AbstractPatch
         } while (updated);
 
         return items;
-    }
-
-    public static void Inject(
-        Config config,
-        DatabaseService db,
-        InventoryHelper inventoryHelper,
-        RandomUtil random
-    )
-    {
-        _config = config;
-        _db = db;
-        _inventoryHelper = inventoryHelper;
-        _random = random;
     }
 }

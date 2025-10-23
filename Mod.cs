@@ -1,10 +1,5 @@
 ﻿using System.Reflection;
-using System.Text.Json;
-using System.Text.Json.Serialization;
-using SPTarkov.Server.Core.Helpers;
-using SPTarkov.Server.Core.Models.Utils;
 using SPTarkov.Server.Core.Services;
-using SPTarkov.Server.Core.Utils;
 using SPTarkov.DI.Annotations;
 using SPTarkov.Server.Core.DI;
 using SPTarkov.Server.Core.Models.Spt.Mod;
@@ -12,96 +7,24 @@ using SPTarkov.Server.Core.Models.Spt.Mod;
 
 namespace NotSoSecureContainer;
 
-public class Config
-{
-    [JsonPropertyName("deleteSpecialSlotContents")]
-    public bool DeleteSpecialSlotContents { get; set; }
-
-    [JsonPropertyName("deleteSecureContainerContents")]
-    public bool DeleteSecureContainerContents { get; set; }
-
-    [JsonPropertyName("removeSecureContainerFilter")]
-    public bool RemoveSecureContainerFilter { get; set; }
-
-    [JsonPropertyName("deletionChanceAll")]
-    public int DeletionChanceAll { get; set; }
-
-    [JsonPropertyName("deletionChanceIndividual")]
-    public int DeletionChanceIndividual { get; set; }
-
-    [JsonPropertyName("exemptItems")]
-    public List<string> ExemptItems { get; set; } = [];
-}
-
 [Injectable(TypePriority = OnLoadOrder.PostDBModLoader + 1)]
-public class Mod : IOnLoad
+public class Mod(
+    DatabaseService _db,
+    ConfigService _config
+) : IOnLoad
 {
-    protected ISptLogger<Mod> _logger;
-    protected DatabaseService _db;
-    protected JsonUtil _json;
-
-    protected Config? _config;
     protected string _modDir = System.IO.Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location)!;
-
-    public Mod(
-        ISptLogger<Mod> logger,
-        DatabaseService db,
-        JsonUtil json,
-        ISptLogger<Patch> patchLogger,
-        InventoryHelper inventoryHelper,
-        ItemHelper itemHelper,
-        RandomUtil random
-    )
-    {
-        _logger = logger;
-        _db = db;
-        _json = json;
-
-        try
-        {
-            _config = json.DeserializeFromFile<Config>(Path.Join(_modDir, "config.json"));
-        }
-        catch (JsonException)
-        {
-            _logger.Error("Invalid config.");
-            return;
-        }
-
-        if (_config is null)
-        {
-            _logger.Error("Invalid config.");
-            return;
-        }
-
-        List<string> deleteFrom = [];
-        if (_config!.DeleteSecureContainerContents)
-        {
-            deleteFrom.Add("secure container");
-        }
-        if (_config.DeleteSpecialSlotContents)
-        {
-            deleteFrom.Add("special slots");
-        }
-
-        if (deleteFrom.Count > 0 && ((_config.DeletionChanceAll > 0)
-                                     || (_config.DeletionChanceIndividual > 0)))
-        {
-            var deleteFromString = String.Join(" and ", deleteFrom);
-            // _logger.Info($"Patching to delete items from {deleteFromString} on death.");
-        }
-
-        Patch.Inject(_config, db, inventoryHelper, random);
-        new Patch().Enable();
-    }
 
     public Task OnLoad()
     {
-        if (_config is null || !_config.RemoveSecureContainerFilter)
+        var config = _config.GetConfig();
+
+        new Patch().Enable();
+
+        if (!config.RemoveSecureContainerFilter)
         {
             return Task.CompletedTask;
         }
-
-        // _logger.Info("Allowing all items in secure containers.");
 
         var secureContainers = _db.GetItems().Values.Where(item => item.Parent == BaseClasses.MOB_CONTAINER);
         foreach (var container in secureContainers)
@@ -118,7 +41,7 @@ public class Mod : IOnLoad
                     continue;
                 }
 
-                grid.Properties.Filters = default;
+                grid.Properties.Filters = [];
             }
         }
 
