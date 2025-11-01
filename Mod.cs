@@ -40,7 +40,12 @@ public class Mod(
                     continue;
                 }
 
-                grid.Properties.Filters = [];
+                grid.Properties.Filters = [
+                    new(){
+                        ExcludedFilter=[],
+                        Filter=[BaseClasses.ITEM]
+                    }
+                ];
             }
         }
 
