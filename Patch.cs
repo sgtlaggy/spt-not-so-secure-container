@@ -1,24 +1,44 @@
 using System.Reflection;
-using SPTarkov.Server.Core.Helpers;
+using SPTarkov.DI.Annotations;
+using SPTarkov.Reflection.Patching;
+using SPTarkov.Server.Core.DI;
+using SPTarkov.Server.Core.Extensions;
+using SPTarkov.Server.Core.Helpers.InRaid;
+using SPTarkov.Server.Core.Helpers.Profile;
 using SPTarkov.Server.Core.Models.Common;
-using SPTarkov.Server.Core.Models.Enums;
 using SPTarkov.Server.Core.Models.Eft.Common;
 using SPTarkov.Server.Core.Models.Eft.Common.Tables;
-using SPTarkov.Server.Core.Services;
+using SPTarkov.Server.Core.Models.Enums;
+using SPTarkov.Server.Core.Models.Spt.Tables;
+using SPTarkov.Server.Core.Services.Items;
 using SPTarkov.Server.Core.Utils;
-using SPTarkov.Server.Core.DI;
-using SPTarkov.Reflection.Patching;
-using Microsoft.Extensions.DependencyInjection;
 
 
 namespace NotSoSecureContainer;
 
+[Injectable]
 public class Patch : AbstractPatch
 {
-    protected static ConfigService _config = ServiceLocator.ServiceProvider.GetService<ConfigService>()!;
-    protected static DatabaseService _db = ServiceLocator.ServiceProvider.GetService<DatabaseService>()!;
-    protected static InventoryHelper _inventoryHelper = ServiceLocator.ServiceProvider.GetService<InventoryHelper>()!;
-    protected static RandomUtil _random = ServiceLocator.ServiceProvider.GetService<RandomUtil>()!;
+    protected static Config _config = default!;
+    protected static TemplateTable _templates = default!;
+    protected static InventoryHelper _inventoryHelper = default!;
+    protected static ItemBaseClassService _baseClassService = default!;
+    protected static RandomUtil _random = default!;
+
+    public Patch(
+        Config config,
+        TemplateTable templates,
+        InventoryHelper inventoryHelper,
+        ItemBaseClassService baseClassService,
+        RandomUtil random
+    )
+    {
+        _config = config;
+        _templates = templates;
+        _inventoryHelper = inventoryHelper;
+        _baseClassService = baseClassService;
+        _random = random;
+    }
 
     protected override MethodBase GetTargetMethod()
     {
@@ -37,13 +57,13 @@ public class Patch : AbstractPatch
             return;
         }
 
-        var config = _config.GetConfig();
-        var dbItems = _db.GetItems();
+        var dbItems = _templates.Items;
         var pmcItems = pmcData.Inventory!.Items!;
         var pmcItemsMap = GenerateItemsMap(pmcItems);
 
-        List<MongoId> itemsAtRisk = [];
-        if (config.DeleteSecureContainerContents)
+        HashSet<MongoId> parentItemContainers = [];
+        HashSet<MongoId> itemsAtRisk = [];
+        if (_config.DeleteSecureContainerContents)
         {
             var secureContainer = pmcItems.Find((i) => (
                 String.Equals(i.SlotId, EquipmentSlots.SecuredContainer.ToString())
@@ -51,15 +71,17 @@ public class Patch : AbstractPatch
             );
             if (secureContainer is not null)
             {
-                itemsAtRisk.AddRange(FindAndReturnChildrenByItems(pmcItems, secureContainer.Id));
+                parentItemContainers.Add(secureContainer.Id);
+                itemsAtRisk.UnionWith(FindAndReturnChildrenByItems(pmcItems, secureContainer.Id));
             }
         }
-        if (config.DeleteSpecialSlotContents)
+        if (_config.DeleteSpecialSlotContents)
         {
             var pocketsId = pmcItems.Find(i => (
                 String.Equals(i.SlotId, EquipmentSlots.Pockets.ToString())
                 && String.Equals(i.ParentId, pmcData.Inventory.Equipment) // filter out mannequins
             ))!.Id;
+            parentItemContainers.Add(pocketsId);
 
             var specialSlotItems = pmcItems.FindAll(i => (
                 (i.SlotId?.StartsWith("SpecialSlot") ?? false)
@@ -68,8 +90,7 @@ public class Patch : AbstractPatch
 
             foreach (var item in specialSlotItems)
             {
-                itemsAtRisk.Add(item.Id);
-                itemsAtRisk.AddRange(FindAndReturnChildrenByItems(pmcItems, item.Id));
+                itemsAtRisk.UnionWith(pmcItems.GetItemWithChildrenTpls(item.Id));
             }
         }
 
@@ -79,14 +100,13 @@ public class Patch : AbstractPatch
         foreach (var itemId in itemsAtRisk)
         {
             var item = pmcItemsMap[itemId];
-            if (IncludesItemOrParents(config.ExemptItems, item.Template))
+            if (IncludesItemOrParents(_config.ExemptItems, item.Template))
             {
-                var parent = item.Id;
                 do
                 {
-                    exempt.Add(parent);
-                    parent = itemsAtRisk.Find(i => i == pmcItemsMap[parent].ParentId!);
-                } while (!parent.IsEmpty);
+                    exempt.Add(item.Id);
+                    pmcItemsMap.TryGetValue(item.ParentId!, out item);
+                } while (!parentItemContainers.Contains(item!.Id));
             }
             // also exempt ammo in ammo boxes or mags and soft armor inserts
             else if ((item.SlotId != "cartridges")
@@ -96,12 +116,12 @@ public class Patch : AbstractPatch
             }
         }
 
-        var shouldDeleteAll = _random.GetChance100(config.DeletionChanceAll);
+        var shouldDeleteAll = _random.GetChance100(_config.DeletionChanceAll);
 
         toDelete.ExceptWith(exempt);
         foreach (var itemId in toDelete)
         {
-            var shouldDelete = _random.GetChance100(config.DeletionChanceIndividual);
+            var shouldDelete = _random.GetChance100(_config.DeletionChanceIndividual);
 
             if (!(shouldDeleteAll || shouldDelete))
             {
@@ -112,9 +132,9 @@ public class Patch : AbstractPatch
         }
     }
 
-    public static bool IncludesItemOrParents(List<string> ids, string tpl)
+    public static bool IncludesItemOrParents(HashSet<MongoId> ids, MongoId tpl)
     {
-        var items = _db.GetItems();
+        var items = _templates.Items;
         var item = items[tpl];
 
         if (ids.Contains(tpl))
@@ -122,16 +142,7 @@ public class Patch : AbstractPatch
             return true;
         }
 
-        while (!String.IsNullOrEmpty(item.Parent))
-        {
-            item = items[item.Parent];
-            if (ids.Contains(item.Id))
-            {
-                return true;
-            }
-        }
-
-        return false;
+        return _baseClassService.ItemHasBaseClass(tpl, ids);
     }
 
     public static Dictionary<MongoId, Item> GenerateItemsMap(IEnumerable<Item> inventory)
@@ -144,35 +155,24 @@ public class Patch : AbstractPatch
         return map;
     }
 
-    public static IEnumerable<MongoId> FindAndReturnChildrenByItems(IEnumerable<Item> inventory, MongoId itemId)
+    public static HashSet<MongoId> FindAndReturnChildrenByItems(IEnumerable<Item> inventory, MongoId itemId)
     {
-        HashSet<MongoId> items = [];
-
-        bool updated;
-        do
-        {
-            updated = false;
-            foreach (var item in inventory)
-            {
-                if (item.ParentId is null)
-                {
-                    continue;
-                }
-
-                if (items.Contains(item.Id))
-                {
-                    continue;
-                }
-
-                if (item.ParentId.Equals(itemId)
-                    || items.Contains(item.ParentId))
-                {
-                    items.Add(item.Id);
-                    updated = true;
-                }
-            }
-        } while (updated);
-
+        HashSet<MongoId> items = inventory.GetItemWithChildrenTpls(itemId).ToHashSet();
+        items.Remove(itemId);
         return items;
+    }
+}
+
+[Injectable(TypePriority = OnLoadOrder.Preload + 1)]
+public class PatchLoader(IEnumerable<IRuntimePatch> patches) : IOnLoad
+{
+    public Task OnLoadAsync(CancellationToken cancellationToken)
+    {
+        foreach (var patch in patches)
+        {
+            patch.Enable();
+        }
+
+        return Task.CompletedTask;
     }
 }

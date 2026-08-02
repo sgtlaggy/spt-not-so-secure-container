@@ -1,31 +1,28 @@
 ﻿using System.Reflection;
-using SPTarkov.Server.Core.Services;
 using SPTarkov.DI.Annotations;
 using SPTarkov.Server.Core.DI;
+using SPTarkov.Server.Core.Models.Enums;
+using SPTarkov.Server.Core.Models.Spt.Tables;
 
 
 namespace NotSoSecureContainer;
 
-[Injectable(TypePriority = OnLoadOrder.PostDBModLoader + 1)]
+[Injectable(TypePriority = OnLoadOrder.PostLoad + 1)]
 public class Mod(
-    DatabaseService _db,
-    ConfigService _config
+    TemplateTable _templates,
+    Config _config
 ) : IOnLoad
 {
     protected string _modDir = System.IO.Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location)!;
 
-    public Task OnLoad()
+    public Task OnLoadAsync(CancellationToken cancellationToken)
     {
-        var config = _config.GetConfig();
-
-        new Patch().Enable();
-
-        if (!config.RemoveSecureContainerFilter)
+        if (!_config.RemoveSecureContainerFilter)
         {
             return Task.CompletedTask;
         }
 
-        var secureContainers = _db.GetItems().Values.Where(item => item.Parent == BaseClasses.MOB_CONTAINER);
+        var secureContainers = _templates.Items.Values.Where(item => item.Parent == BaseClasses.MOB_CONTAINER);
         foreach (var container in secureContainers)
         {
             if (container.Properties is null || container.Properties.Grids is null)

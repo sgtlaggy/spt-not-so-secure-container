@@ -1,9 +1,13 @@
 using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using SPTarkov.Server.Core.Models.Utils;
-using SPTarkov.Server.Core.Utils;
 using SPTarkov.DI.Annotations;
+using SPTarkov.Server.Core.DI;
+using SPTarkov.Server.Core.Helpers.Server;
+using SPTarkov.Server.Core.Models.Common;
+using SPTarkov.Server.Core.Utils.Json.Converters;
+using SPTarkov.Server.Web.Models.Configs;
+using SPTarkov.Server.Web.Services;
 
 
 namespace NotSoSecureContainer;
@@ -26,34 +30,46 @@ public class Config
     public int DeletionChanceIndividual { get; set; }
 
     [JsonPropertyName("exemptItems")]
-    public List<string> ExemptItems { get; set; } = [];
+    public HashSet<MongoId> ExemptItems { get; set; } = [];
 }
 
-[Injectable(InjectionType.Singleton)]
-public class ConfigService
+
+
+public class ConfigRegistration : IOnDIConstruct
 {
-    private Config? _config { get; set; }
-    protected string _modDir = System.IO.Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location)!;
-
-    public ConfigService(ISptLogger<ConfigService> logger, JsonUtil jsonUtil)
+    public static async Task OnDIConstructAsync(
+        IServiceCollection serviceCollection,
+        CancellationToken cancellationToken
+    )
     {
-        try
+        var modDir = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location);
+
+        var jsonSerializerOptions = new JsonSerializerOptions()
         {
-            _config = jsonUtil.DeserializeFromFile<Config>(Path.Join(_modDir, "config.json"));
-        }
-        catch (JsonException e)
-        {
-            logger.Error(e.ToString());
-        }
+            ReadCommentHandling = JsonCommentHandling.Skip,
+            AllowTrailingCommas = true,
+            Converters = { new StringToMongoIdConverter() }
+        };
+
+        var configJson = await File.ReadAllTextAsync(Path.Join(modDir, "config.json"), cancellationToken);
+        var config = JsonSerializer.Deserialize<Config>(configJson, jsonSerializerOptions)!;
+
+        serviceCollection.AddSingleton(config);
     }
+}
 
-    public Config GetConfig()
+[Injectable(InjectionType = InjectionType.Singleton)]
+public class ConfigEditorProvider(Config config, ModHelper modHelper) : IConfigEditorConfigProvider
+{
+    public IEnumerable<ConfigEditorConfigRegistration> GetConfigs()
     {
-        if (_config is null)
-        {
-            throw new Exception();
-        }
-
-        return _config;
+        var metadata = new ModMetadata();
+        var modDir = modHelper.GetAbsolutePathToModFolder();
+        yield return ConfigEditorConfigRegistration.Create(
+            metadata.ModGuid,
+            metadata.Name,
+            config,
+            Path.Combine(modDir, "config.json")
+        );
     }
 }
